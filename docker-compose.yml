@@ -8,6 +8,7 @@ services:
     container_name: meraki-exporter
     environment:
       - MERAKI_API_KEY=0dfcb2e7c3fcf2b460ba976b4c24c6f34673c72c
+      - DEMO_MODE=true
     ports:
       - "9100:9100"
     restart: unless-stopped

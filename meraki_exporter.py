@@ -6,11 +6,15 @@ Eksportuje metryki z Cisco Meraki do formatu Prometheus
 
 import os
 import time
+import random
 import requests
 from prometheus_client import start_http_server, Gauge, Info
 
+# Tryb demo - generuj losowe dane
+DEMO_MODE = os.environ.get('DEMO_MODE', 'false').lower() == 'true'
+
 # Konfiguracja
-MERAKI_API_KEY = os.environ. get('MERAKI_API_KEY')
+MERAKI_API_KEY = os.environ.get('MERAKI_API_KEY')
 MERAKI_BASE_URL = 'https://api.meraki.com/api/v1'
 EXPORTER_PORT = 9100
 
@@ -237,18 +241,98 @@ def collect_metrics():
         print(f"Error collecting metrics: {e}")
 
 
+def generate_demo_data():
+    """Generuj losowe dane demo do testowania dashboardu"""
+    print("Generating demo data...")
+
+    # Symulowane sieci
+    demo_networks = [
+        {'id': 'N_demo1', 'name': 'Biuro Główne'},
+        {'id': 'N_demo2', 'name': 'Oddział Kraków'},
+        {'id': 'N_demo3', 'name': 'Oddział Warszawa'},
+    ]
+
+    # Symulowane urządzenia
+    demo_devices = [
+        {'serial': 'Q2XX-XXXX-0001', 'name': 'MX100-HQ', 'model': 'MX100', 'network': demo_networks[0]},
+        {'serial': 'Q2XX-XXXX-0002', 'name': 'MS250-HQ', 'model': 'MS250-24', 'network': demo_networks[0]},
+        {'serial': 'Q2XX-XXXX-0003', 'name': 'MR52-Floor1', 'model': 'MR52', 'network': demo_networks[0]},
+        {'serial': 'Q2XX-XXXX-0004', 'name': 'MX68-Krakow', 'model': 'MX68', 'network': demo_networks[1]},
+        {'serial': 'Q2XX-XXXX-0005', 'name': 'MR33-Krakow', 'model': 'MR33', 'network': demo_networks[1]},
+        {'serial': 'Q2XX-XXXX-0006', 'name': 'MX84-Warsaw', 'model': 'MX84', 'network': demo_networks[2]},
+        {'serial': 'Q2XX-XXXX-0007', 'name': 'MS225-Warsaw', 'model': 'MS225-24', 'network': demo_networks[2]},
+    ]
+
+    # Ustaw metryki dla każdej sieci
+    for network in demo_networks:
+        # Losowa liczba klientów w sieci (10-100)
+        clients = random.randint(10, 100)
+        network_client_count.labels(
+            network_id=network['id'],
+            network_name=network['name']
+        ).set(clients)
+
+    # Ustaw metryki dla każdego urządzenia
+    for device in demo_devices:
+        labels = {
+            'network_id': device['network']['id'],
+            'device_serial': device['serial'],
+            'device_name': device['name'],
+            'model': device['model']
+        }
+
+        # Status urządzenia (90% szans na online)
+        status = 1 if random.random() > 0.1 else 0
+        device_status.labels(**labels).set(status)
+
+        # CPU usage (20-80%) - tylko dla MX urządzeń
+        if device['model'].startswith('MX'):
+            cpu = random.uniform(20, 80)
+            device_cpu_usage.labels(**labels).set(round(cpu, 1))
+
+        # Liczba klientów na urządzeniu (0-30)
+        clients = random.randint(0, 30)
+        device_client_count.labels(**labels).set(clients)
+
+        # Uplink metryki dla MX urządzeń
+        if device['model'].startswith('MX'):
+            # Latency (5-50 ms)
+            latency = random.uniform(5, 50)
+            device_uplink_latency.labels(
+                network_id=device['network']['id'],
+                device_serial=device['serial'],
+                uplink='wan1'
+            ).set(round(latency, 2))
+
+            # Loss (0-2%)
+            loss = random.uniform(0, 2)
+            device_uplink_loss.labels(
+                network_id=device['network']['id'],
+                device_serial=device['serial'],
+                uplink='wan1'
+            ).set(round(loss, 2))
+
+    print("Demo data generated successfully")
+
+
 def main():
     """Uruchom exporter"""
     print(f"Starting Meraki Exporter on port {EXPORTER_PORT}")
+    if DEMO_MODE:
+        print("*** DEMO MODE ENABLED - generating random data ***")
     start_http_server(EXPORTER_PORT)
 
     while True:
-        collect_metrics()
+        if DEMO_MODE:
+            generate_demo_data()
+        else:
+            collect_metrics()
         time.sleep(60)  # Zbieraj co 60 sekund (limit API)
 
 
 if __name__ == '__main__':
-    if not MERAKI_API_KEY:
+    if not MERAKI_API_KEY and not DEMO_MODE:
         print("ERROR: MERAKI_API_KEY environment variable not set")
+        print("Tip: Set DEMO_MODE=true to generate random test data")
         exit(1)
     main()
